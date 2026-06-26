@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SHA256 KEYS GENERATOR</title>
+<style>
+:root{
+--bg:#0b0f14;
+--panel:#0f1720;
+--text:#e6eef6;
+--muted:#9fb0c8;
+--accent:#7ee787;
+--warn:#ffb86b;
+--red:#ff6b6b;
+--glass:rgba(255,255,255,0.03);
+}
+html,body{height:100%;margin:0;background:linear-gradient(180deg,#071018 0%,#071722 100%);font-family:ui-monospace,sfmono-regular,menlo,monaco,roboto mono,courier new,monospace;color:var(--text)}
+.wrap{max-width:980px;margin:28px auto;padding:20px}
+.card{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(0,0,0,0.03));border-radius:12px;padding:18px;box-shadow:0 8px 30px rgba(2,6,12,0.6);border:1px solid rgba(255,255,255,0.03)}
+header{display:flex;gap:12px;align-items:center;margin-bottom:14px}
+.logo{width:56px;height:56px;border-radius:8px;background:linear-gradient(135deg,#05222f,#0f6b5f);display:flex;align-items:center;justify-content:center;font-weight:700;color:#bff0da}
+h1{font-size:18px;margin:0}
+p.lead{margin:0;color:var(--muted);font-size:13px}
+.controls{display:flex;gap:12px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.input-file{display:inline-block}
+input[type=file]{background:var(--glass);color:var(--text);padding:8px;border-radius:8px;border:1px dashed rgba(255,255,255,0.04);cursor:pointer}
+input[type=text]{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--text);min-width:280px}
+button.primary{background:linear-gradient(90deg,#06b6d4,#7ee787);color:#041014;border:0;padding:10px 14px;border-radius:8px;cursor:pointer;font-weight:700}
+button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.03);color:var(--muted);padding:8px 10px;border-radius:8px;cursor:pointer}
+.terminal{margin-top:18px;background:linear-gradient(180deg,#02060a 0%,#071018 100%);border-radius:10px;padding:16px;height:420px;overflow:auto;border:1px solid rgba(255,255,255,0.03)}
+.term-line{white-space:pre-wrap;font-size:13px;line-height:1.5;color:var(--muted);margin:6px 0}
+.term-line .ok{color:var(--accent)}
+.term-line .err{color:var(--red)}
+.term-line .info{color:#9fb0c8}
+.term-prompt{color:#58c6ff}
+.row{display:flex;gap:8px;align-items:center}
+#downloadlink{display:inline-block;margin-top:12px;padding:10px 16px;border-radius:8px;background:#0b9bff;color:#041014;font-weight:700;text-decoration:none}
+.small{font-size:12px;color:var(--muted);margin-top:8px}
+footer{margin-top:12px;text-align:right;color:var(--muted);font-size:12px}
+.cursor{display:inline-block;width:8px;height:14px;background:var(--muted);margin-left:6px;animation:blink 1s steps(2,start) infinite}
+@keyframes blink{50%{opacity:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="card">
+<header>
+<div><h1>SHA256 KEYS GENERATOR</h1></div>
+</header>
+<div class="controls">
+<label class="input-file"><input id="fileinput" type="file" accept=".js,.mjs,.cjs"></label>
+<input id="secretinput" type="text" placeholder="secret keys ( default: ziee123456789 )">
+<button id="genbtn" class="primary">Generate</button>
+<button id="clearbtn" class="ghost">Clear</button>
+<div style="flex:1"></div>
+</div>
+<div id="terminal" class="terminal" aria-live="polite"></div>
+<div id="downloadwrap" style="margin-top:12px"></div>
+</div>
+</div>
+<script>
+(async()=>{
+const fileinput=document.getElementById('fileinput');
+const secretinput=document.getElementById('secretinput');
+const genbtn=document.getElementById('genbtn');
+const clearbtn=document.getElementById('clearbtn');
+const terminal=document.getElementById('terminal');
+const downloadwrap=document.getElementById('downloadwrap');
+const default_secret='ziee123456789';
+function pushline(text,kind='info'){
+const el=document.createElement('div');
+el.className='term-line';
+if(typeof text==='string'){el.innerHTML=`<span class="term-prompt">apophis:~$</span> ${escapehtml(text)}`;}
+else{el.appendChild(text);}
+if(kind==='ok')el.classList.add('ok');
+if(kind==='err')el.classList.add('err');
+terminal.appendChild(el);
+terminal.scrollTop=terminal.scrollHeight;
+}
+function escapehtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function pushprogressstep(label,fn){
+return new Promise(async(resolve)=>{
+const wrapper=document.createElement('div');
+wrapper.className='term-line';
+wrapper.innerHTML=`<span class="term-prompt">apophis:~$</span> ${escapehtml(label)} <span class="cursor"></span>`;
+terminal.appendChild(wrapper);
+terminal.scrollTop=terminal.scrollHeight;
+try{
+const res=await fn();
+wrapper.querySelector('.cursor').remove();
+wrapper.innerHTML=`<span class="term-prompt">apophis:~$</span> ${escapehtml(label)} <span class="ok">done</span>`;
+terminal.scrollTop=terminal.scrollHeight;
+resolve(res);
+}catch(e){
+wrapper.querySelector('.cursor').remove();
+wrapper.innerHTML=`<span class="term-prompt">apophis:~$</span> ${escapehtml(label)} <span class="err">error</span>`;
+pushline(String(e),'err');
+resolve(Promise.reject(e));
+}});
+}
+async function buftohex(buffer){
+const bytes=new Uint8Array(buffer);
+return Array.prototype.map.call(bytes,x=>('00'+x.toString(16)).slice(-2)).join('');
+}
+async function sha256(buffer){
+return buftohex(await crypto.subtle.digest('SHA-256',buffer));
+}
+function makedownload(jsonstr){
+downloadwrap.innerHTML='';
+const blob=new Blob([jsonstr],{type:'application/json'});
+const url=URL.createObjectURL(blob);
+const a=document.createElement('a');
+a.id='downloadlink';
+a.href=url;
+a.download='.datakeys';
+a.textContent='Download';
+downloadwrap.appendChild(a);
+const pre=document.createElement('pre');
+pre.textContent=jsonstr;
+pre.style.marginTop='10px';
+pre.style.maxHeight='220px';
+pre.style.overflow='auto';
+downloadwrap.appendChild(pre);
+}
+genbtn.addEventListener('click',async()=>{
+downloadwrap.innerHTML='';
+terminal.innerHTML='';
+if(!fileinput.files||!fileinput.files[0]){
+pushline('no file selected','err');
+return;
+}
+const file=fileinput.files[0];
+const secret=(secretinput.value&&secretinput.value.trim())?secretinput.value.trim():default_secret;
+try{
+await pushprogressstep(`reading file "${file.name}"`,async()=>{await new Promise(r=>setTimeout(r,120));return true;});
+const arraybuf=await pushprogressstep('computing sha256(file)',async()=>{
+const b=await file.arrayBuffer();
+const h1=await sha256(b);
+return{buf:b,h1};
+}).then(x=>x).catch(e=>{throw e;});
+const doublesha=await pushprogressstep('computing double-sha256',async()=>{
+const h1str=arraybuf.h1;
+const h2=await sha256(new TextEncoder().encode(h1str));
+return h2;
+});
+const manifest={};
+manifest[file.name]=doublesha;
+await pushprogressstep('signing manifest (hmac-sha256)',async()=>{
+const keydata=new TextEncoder().encode(secret);
+const cryptokey=await crypto.subtle.importKey('raw',keydata,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+const sig=await crypto.subtle.sign('HMAC',cryptokey,new TextEncoder().encode(JSON.stringify(manifest)));
+const keyhex=await buftohex(sig);
+manifest.key=keyhex;
+return true;
+});
+const jsonstr=JSON.stringify(manifest,null,2);
+pushline('all steps completed. manifest ready.','ok');
+makedownload(jsonstr);
+}catch(err){
+pushline(`fatal: ${err&&err.message?err.message:String(err)}`,'err');
+}});
+clearbtn.addEventListener('click',()=>{
+terminal.innerHTML='';
+downloadwrap.innerHTML='';
+fileinput.value='';
+secretinput.value='';
+});
+})();
+</script>
+</body>
+</html>
